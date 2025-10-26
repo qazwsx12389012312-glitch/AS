@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>가챠 시뮬레이터 (최종 완성)</title>
+    <style>
+        /* ====== CSS: 스타일 및 애니메이션 ====== */
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f0f0f0;
+            text-align: center;
+            margin: 0;
+            padding: 0;
+            transition: background-color 0.5s;
+        }
+        .screen {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s ease-in-out;
+            opacity: 1;
+            padding: 20px;
+        }
+
+        /* --- 1. 타이틀 화면 스타일 --- */
+        #title-screen { background-color: #2c3e50; }
+        .banner-title {
+            max-width: 80%; height: auto; border: 5px solid gold; cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5); transition: transform 0.2s;
+        }
+        .banner-title:hover { transform: scale(1.02); }
+        
+        /* --- 2. 모집 화면 스타일 --- */
+        #gacha-screen {
+            display: none;
+            /* 배경 이미지 적용 */
+            background-image: url('https://i.imgur.com/jOdHj9e.png'); 
+            background-size: cover; background-position: center; color: white; padding-top: 50px;
+        }
+        .container {
+            width: 95%; max-width: 800px; margin: 0 auto; padding: 20px;
+            background-color: rgba(0, 0, 0, 0.75); border-radius: 15px; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.5);
+        }
+        #status { color: #f1c40f; margin-bottom: 15px; }
+
+        /* --- 3. 모집 버튼 컨테이너 및 스타일 --- */
+        .pull-buttons { display: flex; justify-content: center; gap: 20px; margin-bottom: 25px; }
+        .pull-button {
+            font-weight: bold; color: white; background-color: transparent; border: none;
+            border-radius: 10px; cursor: pointer; box-shadow: 0 4px #e04000; transition: transform 0.1s;
+        }
+        /* 공통 이미지 스타일: 1회, 10회 버튼 모두 개별 이미지 사용 */
+        .pull-button-with-image {
+            background-size: cover; background-position: center; color: transparent; font-size: 0;
+        }
+
+        /* 모집 버튼 크기 통일: 180px x 70px */
+        #pullButtonOne, #pullButtonTen { 
+            width: 180px; 
+            height: 70px;
+        }
+
+        /* 1회 모집 버튼 배경 */
+        #pullButtonOne { 
+            background-image: url('https://i.imgur.com/57dC8TZ.png'); 
+        }
+
+        /* 10회 모집 버튼 배경 */
+        #pullButtonTen { 
+            background-image: url('https://i.imgur.com/VnjEBMS.png'); 
+        }
+
+        /* 버튼 클릭 시 효과 */
+        .pull-button:active:not([disabled]) { 
+            transform: translateY(2px); 
+            box-shadow: 0 2px #e04000;
+        }
+        .pull-button[disabled] { cursor: not-allowed; opacity: 0.6; }
+        
+        /* 5성 연출 화면 스타일 */
+        .full-screen-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.9);
+            display: none; justify-content: center; align-items: center; z-index: 1000; flex-direction: column;
+        }
+        .animation-image { max-width: 90%; max-height: 90%; object-fit: contain; border-radius: 10px; }
+        #animation-image.ssr-glow { border: 5px solid gold; box-shadow: 0 0 20px #ffd700; }
+        #animation-image.r-glow { border: 5px solid silver; box-shadow: 0 0 10px silver; }
+        .skip-button {
+            margin-top: 20px; padding: 10px 20px; background-color: #e91e63;
+            color: white; border: none; border-radius: 5px; cursor: pointer;
+        }
+        
+        /* --- 5. 결과 표시 스타일 (2줄 레이아웃) --- */
+        #results-container { 
+            border-top: 2px dashed #999; 
+            padding-top: 20px; 
+            text-align: center; 
+        }
+        
+        /* 결과 그리드 컨테이너: 2줄로 나누기 위한 외부 컨테이너 */
+        #results-grid {
+            display: flex;
+            flex-direction: column; /* 세로로 행(Row)들을 배치 */
+            align-items: center;
+            padding: 0;
+            margin: 0;
+        }
+
+        /* 각 행 (Row) 스타일: 5개 아이템을 가로로 배치 */
+        .results-row {
+            list-style: none;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            gap: 10px; /* 아이템 사이의 간격 */
+            margin-bottom: 10px; /* 행 사이의 간격 */
+        }
+
+        /* 아이템 결과 이미지 크기 통일: 90px x 135px */
+        .result-item {
+            width: 90px; 
+            height: 135px; /* 크기 통일 */
+            border-radius: 6px; 
+            font-weight: bold;
+            display: flex; 
+            flex-direction: column; 
+            justify-content: flex-end; 
+            align-items: center;
+            overflow: hidden; 
+            position: relative; 
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+            /* 애니메이션 기본 설정 */
+            transform: translateY(20px); 
+            opacity: 0; 
+            animation: fadeInSlide 0.5s forwards;
+        }
+        @keyframes fadeInSlide { to { transform: translateY(0); opacity: 1; } }
+        .item-image { 
+            width: 100%; height: 100%; 
+            object-fit: cover; /* 이미지가 영역을 꽉 채우도록 설정 */
+            position: absolute; top: 0; left: 0; z-index: 1; 
+        }
+        .item-label { 
+            position: relative; z-index: 2; 
+            padding: 3px 0; width: 100%; 
+            font-size: 0.75em; text-shadow: 0 0 3px black; 
+        }
+        .R { background-color: #b0c4de; } 
+        .SR { background-color: #add8e6; } 
+        .SSR { background-color: #ffd700; }
+    </style>
+</head>
+<body>
+    <div id="title-screen" class="screen">
+        <img src="https://i.imgur.com/mcEfHgv.png" alt="가챠 타이틀 배너" class="banner-title" onclick="showGachaScreen()">
+        <p style="color: white; margin-top: 20px;">타이틀 배너를 클릭하여 모집 화면으로 이동</p>
+    </div>
+
+    <div id="gacha-screen" class="screen">
+        <div class="container">
+            <h1>캐릭터 모집</h1>
+            <div id="status"></div> 
+            
+            <div class="pull-buttons">
+                <button id="pullButtonOne" class="pull-button pull-button-with-image">1회 모집</button>
+                <button id="pullButtonTen" class="pull-button pull-button-with-image">10회 모집</button>
+            </div>
+            
+            <div id="results-container">
+                <h2>획득 목록:</h2>
+                <div id="results-grid">
+                    <ul id="results-row-1" class="results-row"></ul>
+                    <ul id="results-row-2" class="results-row"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="gacha-animation-screen" class="full-screen-overlay">
+        <img id="animation-image" src="" alt="가챠 연출 이미지" class="animation-image">
+        <button onclick="skipAnimation()" class="skip-button">건너뛰기</button>
+    </div>
+
+    <script>
+        // ====== 1. 확률 및 설정 상수 (이전과 동일) ======
+        const BASE_RATE_5_STAR = 0.02; 
+        const BASE_RATE_4_STAR = 0.08; 
+        const RATE_4_STAR_PICKUP = 0.25; 
+        const RATE_4_STAR_OTHER = 0.25;  
+        const RATE_5_STAR_PICKUP = 0.50; 
+        const GUARANTEED_5_STAR_PULL = 160;
+
+        // ===== 2. 아이템 데이터베이스 및 연출 이미지 URL 설정 (이전과 동일) =====
+        
+        const SSR_ANIMATION_IMAGE_URL = 'https://i.imgur.com/Rag140k.png';
+        const FAIL_ANIMATION_IMAGE_URL = 'https://i.imgur.com/5koqMWA.png';
+
+        const ITEM_DATABASE = {
+            'SSR_items': {
+                '픽업 5성 여행가': [
+                    { name: '치토세', url: 'https://i.imgur.com/iZdeP9Q.png' }
+                ],
+                '픽업 외 5성 여행가': [
+                    { name: '나노하', url: 'https://i.imgur.com/0olckdf.png' },
+                    { name: '프리지아', url: 'https://i.imgur.com/pHLcXZF.png' },
+                    { name: '미네르바', url: 'https://i.imgur.com/xBrOfIJ.png' },
+                    { name: '미스티', url: 'https://i.imgur.com/E3JrmMj.png' },
+                    { name: '치시아', url: 'https://i.imgur.com/xzdIZT5.png' },
+                    { name: '그레이', url: 'https://i.imgur.com/5Lej9JI.png' },
+                    { name: '나즈나', url: 'https://i.imgur.com/APZrFmU.png' }
+                ]
+            },
+            'SR_items': {
+                '픽업 4성 여행가': [
+                    { name: '징린', url: 'https://i.imgur.com/Q5RO2Yz.png' },
+                    { name: '테레사', url: 'https://i.imgur.com/ESVHOYb.png' }
+                ],
+                '픽업 외 4성 여행가': [
+                    { name: '코하쿠', url: 'https://i.imgur.com/Q7PK5o7.png' },
+                    { name: '탈리아', url: 'https://i.imgur.com/xPLlm8v.png' },
+                    { name: '카시마라', url: 'https://i.imgur.com/WgpdfU5.png' },
+                    { name: '아야메', url: 'https://i.imgur.com/kZomLZU.png' },
+                    { name: '세이나', url: 'https://i.imgur.com/E8faXvY.png' },
+                    { name: '시먀오', url: 'https://i.imgur.com/IfH1I2x.png' },
+                    { name: '레이센', url: 'https://i.imgur.com/dKuZR8L.png' },
+                    { name: '크루니스', url: 'https://i.imgur.com/F2EDeJ7.png' },
+                    { name: '카나체', url: 'https://i.imgur.com/Izg9jH4.png' },
+                    { name: '안즈', url: 'https://i.imgur.com/Y9xIYj7.png' },
+                    { name: '플로라', url: 'https://i.imgur.com/9drV6Rf.png' },
+                    { name: '코제트', url: 'https://i.imgur.com/bD2Zrno.png' },
+                    { name: '캐러맬', url: 'https://i.imgur.com/9oE46N8.png' },
+                    { name: '라루', url: 'https://i.imgur.com/QJ7a1Iv.png' }
+                ],
+                '4성 레코드': [
+                    { name: '열대야의 끝', url: 'https://i.imgur.com/KZCxtkP.png' },
+                    { name: '괴도 콤비', url: 'https://i.imgur.com/gLJDNjV.png' }, 
+                    { name: '펑펑 소녀', url: 'https://i.imgur.com/mcrwybc.png' }, 
+                    { name: '굿나잇', url: 'https://i.imgur.com/ZVJf6xe.png' }, 
+                    { name: '에메랄드 틈새 경계', url: 'https://i.imgur.com/3XBrdEA.png' }, 
+                    { name: '휴식의 순간', url: 'https://i.imgur.com/ehaxEWY.png' }, 
+                    { name: "'빗속의' 선율", url: 'https://i.imgur.com/Bc3gG7L.png' }, 
+                    { name: '수증기 증후군', url: 'https://i.imgur.com/eobxeFc.png' }, 
+                    { name: '고양이 리듬', url: 'https://i.imgur.com/27uNq4k.png' }, 
+                    { name: '별하늘에 안부를', url: 'https://i.imgur.com/dKa7zai.png' }, 
+                    { name: '가을날 속삭임', url: 'https://i.imgur.com/7XI2XHp.png' }, 
+                    { name: '기사의 대장장이', url: 'https://i.imgur.com/JurqMLh.png' }, 
+                    { name: '알려지지 않은 이름', url: 'https://i.imgur.com/s5mjiWr.png' }, 
+                    { name: '새장과 장미', url: 'https://i.imgur.com/LsEaJcp.png' }, 
+                    { name: '돌고 도는 인생', url: 'https://i.imgur.com/XlJg0sa.png' }, 
+                    { name: '음료수 사는날', url: 'https://i.imgur.com/S5B1RuR.png' }, 
+                    { name: '망언', url: 'https://i.imgur.com/m4obk8q.png' }, 
+                    { name: '플래시 고스트', url: 'https://i.imgur.com/ZHxJU0g.png' }
+                ]
+            },
+            'R_items': {
+                '3성 레코드': [
+                    { name: '아침 안개', url: 'https://i.imgur.com/8JZ4xLE.png' }, 
+                    { name: '평온', url: 'https://i.imgur.com/dKahnIF.png' }, 
+                    { name: '황혼', url: 'https://i.imgur.com/EZMujYa.png' }, 
+                    { name: '분홍빛 꿈', url: 'https://i.imgur.com/f6PvRGU.png' }, 
+                    { name: '고독한 연기', url: 'https://i.imgur.com/XbICfac.png' }, 
+                    { name: '감로', url: 'https://i.imgur.com/hDIW1Ba.png' }, 
+                    { name: '희망', url: 'https://i.imgur.com/rPv9tad.png' }, 
+                    { name: '귀로', url: 'https://i.imgur.com/vzNmd7i.png' }, 
+                    { name: '성찬', url: 'https://i.imgur.com/5Bljf46.png' }, 
+                    { name: '소란', url: 'https://i.imgur.com/Nb5oOwE.png' }, 
+                    { name: '극락', url: 'https://i.imgur.com/pDy0352.png' }, 
+                    { name: '열정', url: 'https://i.imgur.com/C4CRyJx.png' }, 
+                    { name: '상서로운 빛', url: 'https://i.imgur.com/1EFBwWS.png' }, 
+                    { name: '바람을 타고', url: 'https://i.imgur.com/D6LZqmZ.png' }, 
+                    { name: '물거품', url: 'https://i.imgur.com/Kvad4y6.png' }, 
+                    { name: '검은 소멸', url: 'https://i.imgur.com/L0npdR0.png' }, 
+                    { name: '강인함', url: 'https://i.imgur.com/G5TTqgm.png' }
+                ]
+            }
+        };
+
+        // ===== 3. 사용자 상태 변수 및 DOM 요소 =====
+        let pullCount = 0;             
+        let pullsSinceLast5Star = 0;   
+        let pullsSinceLast4Star = 0;   
+        let finishAnimationCallback = null; 
+
+        const titleScreen = document.getElementById('title-screen');
+        const gachaScreen = document.getElementById('gacha-screen');
+        const resultsRow1 = document.getElementById('results-row-1');
+        const resultsRow2 = document.getElementById('results-row-2');
+        const pullButtonOne = document.getElementById('pullButtonOne');
+        const pullButtonTen = document.getElementById('pullButtonTen');
+        const statusDiv = document.getElementById('status');
+        const animationScreen = document.getElementById('gacha-animation-screen');
+        const animationImage = document.getElementById('animation-image');
+        
+        // ===== 4. 핵심 로직 함수 (이전과 동일) =====
+        function getCurrent5StarRate() {
+            if (pullsSinceLast5Star >= GUARANTEED_5_STAR_PULL - 1) { return 1.0; }
+            return BASE_RATE_5_STAR; 
+        }
+
+        function determineItem(rarity, poolName) {
+            let itemPool;
+            if (rarity === "5성") {
+                itemPool = ITEM_DATABASE.SSR_items;
+            } else if (rarity === "4성") {
+                itemPool = ITEM_DATABASE.SR_items;
+            } else {
+                itemPool = ITEM_DATABASE.R_items;
+                poolName = '3성 레코드'; 
+            }
+            
+            const items = itemPool[poolName];
+            const randomItem = items[Math.floor(Math.random() * items.length)];
+
+            return { 
+                name: randomItem.name, 
+                image: randomItem.url, 
+                rarity: rarity === '5성' ? 'SSR' : rarity === '4성' ? 'SR' : 'R' 
+            };
+        }
+
+        function determineRarityPool() {
+            const rand = Math.random();
+            const current5StarRate = getCurrent5StarRate();
+            let rarity;
+            let poolName;
+
+            if (rand < current5StarRate) {
+                rarity = "5성";
+                poolName = Math.random() < RATE_5_STAR_PICKUP ? '픽업 5성 여행가' : '픽업 외 5성 여행가';
+            } else if (rand < current5StarRate + BASE_RATE_4_STAR) {
+                rarity = "4성";
+                const rand4 = Math.random();
+                if (rand4 < RATE_4_STAR_PICKUP) {
+                    poolName = '픽업 4성 여행가';
+                } else if (rand4 < RATE_4_STAR_PICKUP + RATE_4_STAR_OTHER) {
+                    poolName = '픽업 외 4성 여행가';
+                } else {
+                    poolName = '4성 레코드';
+                }
+            } else {
+                rarity = "3성";
+                poolName = '3성 레코드';
+            }
+
+            return { rarity, poolName };
+        }
+        
+        function singlePull(isGuaranteed4Star = false) {
+            let { rarity, poolName } = determineRarityPool();
+
+            pullCount++; pullsSinceLast5Star++; pullsSinceLast4Star++;
+
+            // 천장 보정 로직
+            if (pullsSinceLast5Star >= GUARANTEED_5_STAR_PULL) { 
+                rarity = "5성"; 
+                poolName = Math.random() < RATE_5_STAR_PICKUP ? '픽업 5성 여행가' : '픽업 외 5성 여행가';
+            } else if (isGuaranteed4Star) { 
+                rarity = "4성"; 
+                // 4성 확정 시에도 픽업, 픽업 외, 레코드를 확률적으로 배분
+                const rand4 = Math.random();
+                if (rand4 < RATE_4_STAR_PICKUP) {
+                    poolName = '픽업 4성 여행가';
+                } else if (rand4 < RATE_4_STAR_PICKUP + RATE_4_STAR_OTHER) {
+                    poolName = '픽업 외 4성 여행가';
+                } else {
+                    poolName = '4성 레코드';
+                }
+            }
+
+            const finalItem = determineItem(rarity, poolName);
+
+            if (rarity === "5성") { pullsSinceLast5Star = 0; pullsSinceLast4Star = 0; } 
+            else if (rarity === "4성") { pullsSinceLast4Star = 0; }
+
+            return finalItem;
+        }
+
+        // ===== 5. 화면 전환 및 출력 함수 (결과 2줄 분할) =====
+
+        function showGachaScreen() {
+            titleScreen.style.opacity = '0';
+            setTimeout(() => {
+                titleScreen.style.display = 'none';
+                gachaScreen.style.display = 'flex';
+                gachaScreen.style.opacity = '1';
+                displayStatus();
+            }, 500);
+        }
+        
+        function displayStatus() {
+            statusDiv.innerHTML = `
+                총 뽑기 횟수: ${pullCount}회 |
+                다음 5성 천장까지: <strong>${GUARANTEED_5_STAR_PULL - pullsSinceLast5Star}회</strong> 남음
+            `;
+        }
+
+        function skipAnimation() {
+            if (animationScreen.style.display !== 'none') {
+                animationScreen.style.display = 'none';
+                if (finishAnimationCallback) {
+                    finishAnimationCallback();
+                    finishAnimationCallback = null;
+                }
+            }
+        }
+        
+        function showAnimation(hasSSR, callback) {
+            animationImage.src = hasSSR ? SSR_ANIMATION_IMAGE_URL : FAIL_ANIMATION_IMAGE_URL;
+            animationImage.classList.toggle('ssr-glow', hasSSR);
+            animationImage.classList.toggle('r-glow', !hasSSR);
+            
+            animationScreen.style.display = 'flex';
+            finishAnimationCallback = callback;
+
+            // 3초 후 자동 건너뛰기
+            setTimeout(() => {
+                if (animationScreen.style.display !== 'none') {
+                    skipAnimation();
+                }
+            }, 3000); 
+        }
+
+        function displayResults(results) {
+            // 기존 목록 초기화
+            resultsRow1.innerHTML = '';
+            resultsRow2.innerHTML = '';
+
+            results.forEach((item, i) => {
+                const listItem = document.createElement('li');
+                listItem.className = `result-item ${item.rarity}`;
+                listItem.style.animationDelay = `${i * 0.1}s`;
+                
+                listItem.innerHTML = `
+                    <img src="${item.image}" alt="${item.name}" class="item-image" onerror="this.style.display='none'; this.closest('.result-item').style.backgroundColor = '#FF0000';">
+                    <span class="item-label">${item.name}</span>
+                `;
+                
+                // 0~4번 아이템은 첫 번째 줄, 5~9번 아이템은 두 번째 줄에 배치
+                if (i < 5) {
+                    resultsRow1.appendChild(listItem);
+                } else if (i < 10) {
+                    resultsRow2.appendChild(listItem);
+                }
+            });
+
+            displayStatus();
+            pullButtonOne.disabled = false;
+            pullButtonTen.disabled = false;
+        }
+
+        /**
+         * 1회 또는 10회 모집을 실행하는 메인 함수
+         * @param {number} count - 뽑기 횟수 (1 또는 10)
+         */
+        function executePulls(count) {
+            pullButtonOne.disabled = true;
+            pullButtonTen.disabled = true;
+            
+            // 1회 뽑기 시에는 10회 레이아웃을 사용하지 않으므로 두 줄 모두 비워도 무방
+            resultsRow1.innerHTML = '';
+            resultsRow2.innerHTML = '';
+            
+            setTimeout(() => {
+                const results = [];
+                let hasSSR = false; 
+
+                // 10회 모집 시, 10번째(인덱스 9)는 4성 확정. 1회 모집 시에는 확정 없음.
+                let guaranteed4StarIndex = (count === 10) ? 9 : -1;
+
+                for (let i = 0; i < count; i++) {
+                    // pullsSinceLast4Star가 9 이상일 때 (이전 9회 동안 4성이 없었을 때)
+                    const isGuaranteed4StarPull = (i === guaranteed4StarIndex && pullsSinceLast4Star >= 9); 
+                    const item = singlePull(isGuaranteed4StarPull);
+                    results.push(item);
+
+                    if (item.rarity === 'SSR') {
+                        hasSSR = true;
+                    }
+                }
+
+                showAnimation(hasSSR, () => {
+                    displayResults(results);
+                });
+            }, 500); 
+        }
+
+        // ===== 6. 이벤트 리스너 =====
+        pullButtonOne.addEventListener('click', () => executePulls(1));
+        pullButtonTen.addEventListener('click', () => executePulls(10));
+
+        // 초기 상태
+        displayStatus();
+    </script>
+</body>
+</html>
